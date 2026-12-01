@@ -1,0 +1,156 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+}
+
+model Shop {
+  id                      String    @id @default(cuid())
+  shopDomain              String    @unique
+  installedAt             DateTime  @default(now())
+  uninstalledAt           DateTime?
+  defaultDemandWindowDays Int       @default(30)
+  lastProductSyncAt       DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  products      Product[]
+  variants      Variant[]
+  webhookEvents WebhookEvent[]
+  syncJobs      SyncJob[]
+}
+
+model Product {
+  id               String    @id @default(cuid())
+  shopId           String
+  shopifyProductId String
+  title            String
+  handle           String?
+  vendor           String?
+  productType      String?
+  status           String
+  shopifyUpdatedAt DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  shop     Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  variants Variant[]
+
+  @@unique([shopId, shopifyProductId])
+  @@index([shopId, status])
+}
+
+model Variant {
+  id                     String    @id @default(cuid())
+  shopId                 String
+  productId              String
+  shopifyVariantId       String
+  shopifyInventoryItemId String?
+  sku                    String?
+  barcode                String?
+  title                  String
+  rawSize                String?
+  normalizedSize         String?
+  rawColour              String?
+  normalizedColour       String?
+  selectedOptions        Json?
+  price                  Decimal?  @db.Decimal(12, 2)
+  shopifyUpdatedAt       DateTime?
+  deletedAt              DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  shop    Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, shopifyVariantId])
+  @@index([shopId, productId])
+  @@index([shopId, sku])
+}
+
+enum WebhookEventStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+model WebhookEvent {
+  id           String             @id @default(cuid())
+  shopId       String
+  webhookId    String             @unique
+  eventId      String?
+  topic        String
+  triggeredAt  DateTime?
+  status       WebhookEventStatus @default(PENDING)
+  payload      Json
+  errorMessage String?
+  receivedAt   DateTime           @default(now())
+  processedAt  DateTime?
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, topic, status])
+}
+
+enum SyncJobType {
+  PRODUCT_BACKFILL
+  PRODUCT_RECONCILE
+  WEBHOOK_PROCESS
+}
+
+enum SyncJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model SyncJob {
+  id          String        @id @default(cuid())
+  shopId      String
+  jobType     SyncJobType
+  status      SyncJobStatus @default(PENDING)
+  cursor      String?
+  attempts    Int           @default(0)
+  maxAttempts Int           @default(5)
+  nextRunAt   DateTime      @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+  lastError   String?
+  metadata    Json?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextRunAt])
+  @@index([shopId, jobType, status])
+}
