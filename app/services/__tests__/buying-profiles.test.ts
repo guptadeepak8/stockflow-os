@@ -170,10 +170,11 @@ describe("Buying profiles, mixed product types, ambiguous classifications & tena
       {
         productType: "Candle",
         shopifyCategoryName: null,
+        supportsSizeCurve: false,
         buyingProfile: {
           id: "prof_override",
           name: "VIP Override",
-          profileType: "GENERIC",
+          profileType: "APPAREL_SIZE_CURVE",
           matchProductType: null,
           demandWindowDays: 7,
           leadTimeDays: 5,
@@ -182,7 +183,11 @@ describe("Buying profiles, mixed product types, ambiguous classifications & tena
           moq: 5,
           casePack: 5,
           isConfirmed: true,
-          sizeCurve: null,
+          sizeCurve: {
+            id: "curve_1",
+            name: "Should Be Disabled",
+            allocations: { M: 100 },
+          },
         },
       },
       groupProfiles,
@@ -191,6 +196,9 @@ describe("Buying profiles, mixed product types, ambiguous classifications & tena
     expect(overrideResolved.source).toBe("PRODUCT_OVERRIDE");
     expect(overrideResolved.profileName).toBe("VIP Override");
     expect(overrideResolved.moq).toBe(5);
+    // Size curves are disabled when product options do not support them
+    expect(overrideResolved.profileType).toBe("GENERIC");
+    expect(overrideResolved.sizeCurve).toBeNull();
   });
 
   it("runs replenishment analysis with mixed profiles and filters out archived/deleted products", async () => {

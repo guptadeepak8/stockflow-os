@@ -66,6 +66,22 @@ function matchesKeyword(text: string, keywords: readonly string[]): boolean {
 }
 
 /**
+ * Returns true when a product's variant options include at least one
+ * normalized apparel size (excluding "OS" / one-size).
+ */
+export function productSupportsSizeCurve(
+  variantOptions: ReadonlyArray<readonly ShopifySelectedOption[]>,
+): boolean {
+  for (const opts of variantOptions) {
+    const normalized = normalizeApparelOptions(opts);
+    if (normalized.normalizedSize && normalized.normalizedSize !== "OS") {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Classifies a Shopify product into GENERIC vs APPAREL_SIZE_CURVE using
  * Shopify category, merchant productType, and variant options, flagging
  * ambiguous cases for merchant confirmation.
@@ -329,6 +345,7 @@ export function resolveProductBuyingProfile(
     productType: string | null;
     shopifyCategoryName: string | null;
     buyingProfile?: BuyingProfileWithCurve | null;
+    supportsSizeCurve?: boolean;
   },
   confirmedGroupProfiles: readonly BuyingProfileWithCurve[],
   settings: Pick<
@@ -341,12 +358,14 @@ export function resolveProductBuyingProfile(
     | "defaultCasePack"
   >,
 ): EffectiveBuyingConfig {
+  const allowSizeCurve = product.supportsSizeCurve ?? true;
+
   if (product.buyingProfile) {
     const p = product.buyingProfile;
     return {
       profileId: p.id,
       profileName: p.name,
-      profileType: p.profileType,
+      profileType: allowSizeCurve ? p.profileType : "GENERIC",
       source: "PRODUCT_OVERRIDE",
       demandWindowDays: p.demandWindowDays,
       leadTimeDays: p.leadTimeDays,
@@ -354,7 +373,7 @@ export function resolveProductBuyingProfile(
       safetyStockDays: p.safetyStockDays,
       moq: p.moq,
       casePack: p.casePack,
-      sizeCurve: toSizeCurveSummary(p),
+      sizeCurve: allowSizeCurve ? toSizeCurveSummary(p) : null,
     };
   }
 
@@ -373,7 +392,7 @@ export function resolveProductBuyingProfile(
     return {
       profileId: matched.id,
       profileName: matched.name,
-      profileType: matched.profileType,
+      profileType: allowSizeCurve ? matched.profileType : "GENERIC",
       source: "GROUP_PROFILE",
       demandWindowDays: matched.demandWindowDays,
       leadTimeDays: matched.leadTimeDays,
@@ -381,7 +400,7 @@ export function resolveProductBuyingProfile(
       safetyStockDays: matched.safetyStockDays,
       moq: matched.moq,
       casePack: matched.casePack,
-      sizeCurve: toSizeCurveSummary(matched),
+      sizeCurve: allowSizeCurve ? toSizeCurveSummary(matched) : null,
     };
   }
 
@@ -420,6 +439,10 @@ export async function listSuggestedProductGroups(shopId: string) {
         suggestedProfileType: true,
         classificationNote: true,
         buyingProfileId: true,
+        variants: {
+          where: scopeByShop(validShopId, { deletedAt: null }),
+          select: { normalizedSize: true },
+        },
       },
     }),
     db.buyingProfile.findMany({
@@ -437,6 +460,7 @@ export async function listSuggestedProductGroups(shopId: string) {
       genericCount: number;
       ambiguousCount: number;
       overrideCount: number;
+      sizedProductCount: number;
     }
   >();
 
@@ -450,6 +474,7 @@ export async function listSuggestedProductGroups(shopId: string) {
       genericCount: 0,
       ambiguousCount: 0,
       overrideCount: 0,
+      sizedProductCount: 0,
     };
     entry.productCount += 1;
     if (p.suggestedProfileType === "APPAREL_SIZE_CURVE") {
@@ -462,6 +487,11 @@ export async function listSuggestedProductGroups(shopId: string) {
     }
     if (p.buyingProfileId) {
       entry.overrideCount += 1;
+    }
+    if (
+      p.variants.some((v) => v.normalizedSize && v.normalizedSize !== "OS")
+    ) {
+      entry.sizedProductCount += 1;
     }
     groups.set(groupKey, entry);
   }
@@ -478,8 +508,11 @@ export async function listSuggestedProductGroups(shopId: string) {
 
       return {
         ...g,
+        confidence:
+          g.ambiguousCount > 0 ? ("AMBIGUOUS" as const) : ("HIGH" as const),
+        supportsSizeCurve: g.sizedProductCount > 0,
         suggestedProfileType:
-          g.apparelCount >= g.genericCount
+          g.apparelCount >= g.genericCount && g.sizedProductCount > 0
             ? ("APPAREL_SIZE_CURVE" as const)
             : ("GENERIC" as const),
         matchedProfile,

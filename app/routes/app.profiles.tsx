@@ -166,6 +166,7 @@ export default function BuyingProfilesPage() {
                   <th>Product Group (Type / Category)</th>
                   <th className={ui.numCell}>Products</th>
                   <th>Suggested Rule</th>
+                  <th>Confidence</th>
                   <th>Status</th>
                   <th>Action</th>
                 </tr>
@@ -175,11 +176,18 @@ export default function BuyingProfilesPage() {
                   <tr key={group.groupKey}>
                     <td>
                       <div className={ui.primaryTitle}>{group.groupKey}</div>
-                      {group.ambiguousCount > 0 && (
-                        <div className={ui.subMeta}>
-                          {group.ambiguousCount} ambiguous classification(s)
-                        </div>
-                      )}
+                      <div className={ui.subMeta}>
+                        <span className={ui.chip}>
+                          {group.supportsSizeCurve
+                            ? "Size options detected"
+                            : "Generic options only"}
+                        </span>
+                        {group.ambiguousCount > 0 && (
+                          <span>
+                            {group.ambiguousCount} ambiguous product(s)
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className={ui.numCell}>{group.productCount}</td>
                     <td>
@@ -191,6 +199,17 @@ export default function BuyingProfilesPage() {
                         }
                       >
                         {group.suggestedProfileType}
+                      </s-badge>
+                    </td>
+                    <td>
+                      <s-badge
+                        tone={
+                          group.confidence === "AMBIGUOUS"
+                            ? "warning"
+                            : "success"
+                        }
+                      >
+                        {group.confidence}
                       </s-badge>
                     </td>
                     <td>

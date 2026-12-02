@@ -227,10 +227,24 @@ export async function runReplenishmentAnalysis(shopId: string) {
   ]);
 
   const defaultWindowDays = validateDemandWindowDays(settings.demandWindowDays);
+  const sizedProductIds = new Set<string>();
+  for (const v of variants) {
+    if (v.normalizedSize && v.normalizedSize !== "OS") {
+      sizedProductIds.add(v.productId);
+    }
+  }
+
   const configByVariantId = new Map(
     variants.map((v) => [
       v.id,
-      resolveProductBuyingProfile(v.product, confirmedProfiles, settings),
+      resolveProductBuyingProfile(
+        {
+          ...v.product,
+          supportsSizeCurve: sizedProductIds.has(v.productId),
+        },
+        confirmedProfiles,
+        settings,
+      ),
     ]),
   );
 
