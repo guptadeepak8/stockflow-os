@@ -40,31 +40,50 @@ model Shop {
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
-  products      Product[]
-  variants      Variant[]
-  webhookEvents WebhookEvent[]
-  syncJobs      SyncJob[]
+  products           Product[]
+  variants           Variant[]
+  locations          Location[]
+  inventorySnapshots InventorySnapshot[]
+  orders             Order[]
+  orderLineItems     OrderLineItem[]
+  refundLineItems    RefundLineItem[]
+  buyingSettings     BuyingSettings?
+  buyingProfiles     BuyingProfile[]
+  sizeCurves         SizeCurve[]
+  replenishmentRuns  ReplenishmentRun[]
+  recommendations    Recommendation[]
+  webhookEvents      WebhookEvent[]
+  syncJobs           SyncJob[]
 }
 
 model Product {
-  id               String    @id @default(cuid())
-  shopId           String
-  shopifyProductId String
-  title            String
-  handle           String?
-  vendor           String?
-  productType      String?
-  status           String
-  shopifyUpdatedAt DateTime?
-  deletedAt        DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id                   String              @id @default(cuid())
+  shopId               String
+  shopifyProductId     String
+  title                String
+  handle               String?
+  vendor               String?
+  productType          String?
+  shopifyCategoryId    String?
+  shopifyCategoryName  String?
+  status               String
+  buyingProfileId      String?
+  suggestedProfileType BuyingProfileType?
+  classificationNote   String?
+  shopifyUpdatedAt     DateTime?
+  deletedAt            DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
 
-  shop     Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  variants Variant[]
+  shop            Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  buyingProfile   BuyingProfile?   @relation(fields: [shopId, buyingProfileId], references: [shopId, id], onDelete: SetNull)
+  variants        Variant[]
+  recommendations Recommendation[]
 
+  @@unique([shopId, id])
   @@unique([shopId, shopifyProductId])
   @@index([shopId, status])
+  @@index([shopId, deletedAt])
 }
 
 model Variant {
@@ -87,9 +106,12 @@ model Variant {
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
-  shop    Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  shop               Shop                @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  product            Product             @relation(fields: [shopId, productId], references: [shopId, id], onDelete: Cascade)
+  inventorySnapshots InventorySnapshot[]
+  recommendations    Recommendation[]
 
+  @@unique([shopId, id])
   @@unique([shopId, shopifyVariantId])
   @@index([shopId, productId])
   @@index([shopId, sku])
@@ -123,6 +145,8 @@ model WebhookEvent {
 enum SyncJobType {
   PRODUCT_BACKFILL
   PRODUCT_RECONCILE
+  INVENTORY_BACKFILL
+  ORDER_BACKFILL
   WEBHOOK_PROCESS
 }
 
@@ -153,4 +177,225 @@ model SyncJob {
 
   @@index([status, nextRunAt])
   @@index([shopId, jobType, status])
+}
+
+model Location {
+  id                 String   @id @default(cuid())
+  shopId             String
+  shopifyLocationId  String
+  name               String
+  isActive           Boolean  @default(true)
+  isIncludedInBuying Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  shop               Shop                @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  inventorySnapshots InventorySnapshot[]
+
+  @@unique([shopId, id])
+  @@unique([shopId, shopifyLocationId])
+  @@index([shopId, isIncludedInBuying])
+}
+
+model InventorySnapshot {
+  id               String    @id @default(cuid())
+  shopId           String
+  variantId        String
+  locationId       String
+  available        Int       @default(0)
+  committed        Int       @default(0)
+  incoming         Int       @default(0)
+  onHand           Int       @default(0)
+  shopifyUpdatedAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  variant  Variant  @relation(fields: [shopId, variantId], references: [shopId, id], onDelete: Cascade)
+  location Location @relation(fields: [shopId, locationId], references: [shopId, id], onDelete: Cascade)
+
+  @@unique([shopId, variantId, locationId])
+  @@index([shopId, locationId])
+}
+
+model Order {
+  id              String    @id @default(cuid())
+  shopId          String
+  shopifyOrderId  String
+  name            String
+  processedAt     DateTime
+  cancelledAt     DateTime?
+  financialStatus String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  shop            Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  lineItems       OrderLineItem[]
+  refundLineItems RefundLineItem[]
+
+  @@unique([shopId, id])
+  @@unique([shopId, shopifyOrderId])
+  @@index([shopId, processedAt])
+}
+
+model OrderLineItem {
+  id                String   @id @default(cuid())
+  shopId            String
+  orderId           String
+  shopifyLineItemId String
+  shopifyVariantId  String?
+  quantity          Int
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  shop  Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  order Order @relation(fields: [shopId, orderId], references: [shopId, id], onDelete: Cascade)
+
+  @@unique([shopId, shopifyLineItemId])
+  @@index([shopId, shopifyVariantId])
+}
+
+enum RestockType {
+  CANCEL
+  RETURN
+  NO_RESTOCK
+  LEGACY_RESTOCK
+}
+
+model RefundLineItem {
+  id                      String      @id @default(cuid())
+  shopId                  String
+  orderId                 String
+  shopifyRefundLineItemId String
+  shopifyLineItemId       String?
+  shopifyVariantId        String?
+  shopifyLocationId       String?
+  quantity                Int
+  restockType             RestockType
+  refundedAt              DateTime
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime    @updatedAt
+
+  shop  Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  order Order @relation(fields: [shopId, orderId], references: [shopId, id], onDelete: Cascade)
+
+  @@unique([shopId, shopifyRefundLineItemId])
+  @@index([shopId, shopifyVariantId, refundedAt])
+}
+
+model BuyingSettings {
+  id               String   @id @default(cuid())
+  shopId           String   @unique
+  demandWindowDays Int      @default(30)
+  leadTimeDays     Int      @default(14)
+  reviewPeriodDays Int      @default(7)
+  safetyStockDays  Int      @default(7)
+  defaultMoq       Int      @default(0)
+  defaultCasePack  Int      @default(1)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+}
+
+model SizeCurve {
+  id          String   @id @default(cuid())
+  shopId      String
+  name        String
+  category    String?
+  allocations Json
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  shop           Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  buyingProfiles BuyingProfile[]
+
+  @@unique([shopId, id])
+  @@unique([shopId, name])
+  @@index([shopId, category])
+}
+
+enum BuyingProfileType {
+  GENERIC
+  APPAREL_SIZE_CURVE
+}
+
+model BuyingProfile {
+  id                  String            @id @default(cuid())
+  shopId              String
+  name                String
+  profileType         BuyingProfileType @default(GENERIC)
+  matchProductType    String?
+  demandWindowDays    Int               @default(30)
+  leadTimeDays        Int               @default(14)
+  reviewPeriodDays    Int               @default(7)
+  safetyStockDays     Int               @default(7)
+  moq                 Int               @default(0)
+  casePack            Int               @default(1)
+  sizeCurveId         String?
+  isConfirmed         Boolean           @default(false)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  shop      Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  sizeCurve SizeCurve? @relation(fields: [shopId, sizeCurveId], references: [shopId, id], onDelete: SetNull)
+  products  Product[]
+
+  @@unique([shopId, id])
+  @@unique([shopId, name])
+  @@index([shopId, matchProductType])
+}
+
+enum RiskLevel {
+  CRITICAL
+  LOW
+  HEALTHY
+  EXCESS
+}
+
+model ReplenishmentRun {
+  id               String   @id @default(cuid())
+  shopId           String
+  demandWindowDays Int
+  leadTimeDays     Int
+  reviewPeriodDays Int
+  safetyStockDays  Int
+  totalVariants    Int      @default(0)
+  atRiskCount      Int      @default(0)
+  totalSuggested   Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  shop            Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  recommendations Recommendation[]
+
+  @@unique([shopId, id])
+  @@index([shopId, createdAt])
+}
+
+model Recommendation {
+  id             String    @id @default(cuid())
+  shopId         String
+  runId          String
+  productId      String
+  variantId      String
+  availableStock Int
+  incomingStock  Int
+  projectedStock Int
+  dailyVelocity  Decimal   @db.Decimal(12, 4)
+  targetStock    Decimal   @db.Decimal(12, 2)
+  baseReorderQty Int
+  suggestedQty   Int
+  daysOfCover    Decimal?  @db.Decimal(10, 2)
+  riskLevel      RiskLevel
+  explanation    Json
+  createdAt      DateTime  @default(now())
+
+  shop    Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  run     ReplenishmentRun @relation(fields: [shopId, runId], references: [shopId, id], onDelete: Cascade)
+  product Product          @relation(fields: [shopId, productId], references: [shopId, id], onDelete: Cascade)
+  variant Variant          @relation(fields: [shopId, variantId], references: [shopId, id], onDelete: Cascade)
+
+  @@unique([shopId, runId, variantId])
+  @@index([shopId, runId, riskLevel])
 }

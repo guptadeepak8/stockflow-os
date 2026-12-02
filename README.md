@@ -23,7 +23,7 @@ pnpm install
 pnpm dev
 ```
 
-Shopify CLI guides you through connecting a development store and opening the embedded app. The current home page is a template demo that can create a sample product; it is not a StockFlow buying workflow.
+Shopify CLI guides you through connecting a development store and opening the embedded app. The app includes the first-release **Buying Intelligence** workflow (Overview, Recommendations, Style Analysis, Buying Profiles, Size Curves, and Settings), triggered manually from the Overview page.
 
 ### Useful commands
 
@@ -33,8 +33,22 @@ Shopify CLI guides you through connecting a development store and opening the em
 | `pnpm build` | Build the app |
 | `pnpm start` | Serve the built app |
 | `pnpm setup` | Generate Prisma client and apply migrations |
+| `pnpm test` | Run deterministic Vitest domain tests |
 | `pnpm typecheck` | Generate route types and run TypeScript checks |
 | `pnpm lint` | Run ESLint |
+
+## Current implementation vs. planned work
+
+**Implemented (Buying Intelligence v1):**
+- PostgreSQL Prisma schema (`Shop`, `Product`, `Variant`, `Location`, `InventorySnapshot`, `Order`, `OrderLineItem`, `RefundLineItem`, `BuyingSettings`, `BuyingProfile`, `SizeCurve`, `ReplenishmentRun`, `Recommendation`, `WebhookEvent`, `SyncJob`).
+- Read-only Shopify Admin GraphQL sync (`read_products,read_inventory,read_locations,read_orders`) with retry/backoff, nested connection pagination, Bulk Operations for large catalogs, and deleted/archived product reconciliation.
+- Shop-scoped Buying Profiles for mixed catalogs (Shopify category, merchant product type, and variant options) with group confirmation, per-product overrides, and separation of generic reorder settings from apparel size curves.
+- Explainable replenishment calculations (`target stock`, `projected stock`, `suggested qty`, `risk level`) that never mutate Shopify inventory or place orders.
+
+**Planned / future work:**
+- Persistent background worker for automated `SyncJob` and `WebhookEvent` processing (currently `webhooks.products.update` only logs and syncs run manually from Overview).
+- **Purchase Orders**, **Receiving**, **Cost Intelligence**, and **Financial Intelligence** modules.
+- Production hosting, billing, onboarding, pilot hardening, and App Store readiness.
 
 ## Product and data principles
 
@@ -51,4 +65,4 @@ Use the [Shopify AI Toolkit](https://shopify.dev/docs/apps/build/ai-toolkit) for
 
 ## Deployment note
 
-The current Prisma configuration uses SQLite for starter session storage. The planned operational architecture uses PostgreSQL and persistent worker support. Production hosting, database migration, background processing, billing, onboarding, and App Store readiness remain future work.
+The Prisma schema targets PostgreSQL (`DATABASE_URL`). Persistent background workers for scheduled syncs and webhook processing, production hosting, billing, onboarding, and App Store readiness remain future work.

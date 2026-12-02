@@ -18,8 +18,12 @@ export default function App() {
   return (
     <AppProvider apiKey={apiKey}>
       <s-app-nav>
-        <s-link href="/app">Home</s-link>
-        <s-link href="/app/additional">Additional page</s-link>
+        <s-link href="/app">Overview</s-link>
+        <s-link href="/app/recommendations">Recommendations</s-link>
+        <s-link href="/app/styles">Style Analysis</s-link>
+        <s-link href="/app/profiles">Buying Profiles</s-link>
+        <s-link href="/app/size-curves">Size Curves</s-link>
+        <s-link href="/app/settings">Settings</s-link>
       </s-app-nav>
       <Outlet />
     </AppProvider>

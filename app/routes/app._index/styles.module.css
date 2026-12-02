@@ -1,0 +1,135 @@
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--p-color-border, #e3e3e3);
+  border-radius: 12px;
+  background: var(--p-color-bg-surface, #fff);
+}
+
+.metric,
+.syncStatus {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px 20px;
+}
+
+.metric + .metric,
+.syncStatus {
+  border-inline-start: 1px solid var(--p-color-border, #e3e3e3);
+}
+
+.metricValue {
+  color: var(--p-color-text, #202223);
+  font-size: 1.5rem;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.metricLabel,
+.vendor {
+  color: var(--p-color-text-secondary, #616161);
+  font-size: 0.875rem;
+}
+
+.syncStatus {
+  align-items: flex-start;
+  gap: 6px;
+  grid-column: span 1;
+}
+
+.productList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 12px;
+}
+
+.product {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--p-color-border, #e3e3e3);
+  border-radius: 12px;
+  background: var(--p-color-bg-surface, #fff);
+}
+
+.productHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.productTitle {
+  margin: 0;
+  color: var(--p-color-text, #202223);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.vendor {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.variantList {
+  border-top: 1px solid var(--p-color-border, #e3e3e3);
+}
+
+.variant {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+}
+
+.variant + .variant {
+  border-top: 1px solid var(--p-color-border-subdued, #f1f1f1);
+}
+
+.variantTitle {
+  min-width: 0;
+  color: var(--p-color-text, #202223);
+  overflow-wrap: anywhere;
+}
+
+.variantDetails {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  color: var(--p-color-text-secondary, #616161);
+  font-size: 0.8125rem;
+  text-align: end;
+}
+
+.product > .vendor {
+  padding: 0 18px 12px;
+}
+
+@media (max-width: 480px) {
+  .metric,
+  .syncStatus {
+    padding: 12px 14px;
+  }
+
+  .variant {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+    padding-inline: 14px;
+  }
+
+  .variantDetails {
+    justify-content: flex-start;
+    text-align: start;
+  }
+}

@@ -20,7 +20,18 @@ The current customer hypothesis is a growing Shopify apparel brand with about 1,
 
 ## Current project status
 
-This checkout is still the Shopify React Router starter scaffold. It contains starter authentication/session wiring, a Prisma `Session` model using SQLite, a sample-product/custom-data demo, and starter webhook routes. The product webhook only logs events. There are no StockFlow modules, operational data models, product/order/inventory synchronization, background workers, buying calculations, recommendation screens, or domain tests yet. Do not describe starter wiring as a verified production-ready foundation.
+**Implemented:**
+- **Operational PostgreSQL schema (`prisma/schema.prisma`)**: `Session`, `Shop`, `Product`, `Variant`, `Location`, `InventorySnapshot`, `Order`, `OrderLineItem`, `RefundLineItem`, `BuyingSettings`, `BuyingProfile`, `SizeCurve`, `ReplenishmentRun`, `Recommendation`, `WebhookEvent`, and `SyncJob`.
+- **Tenant & lifecycle wiring**: `requireShopId`, `scopeByShop`, `ensureShopRecord`, `markShopUninstalled` (in `app/services/tenant.server.ts` and `app/routes/webhooks.app.uninstalled.tsx`), and webhook delivery deduplication (`recordWebhookDelivery`, `isStaleShopifyEvent` in `app/services/webhooks.server.ts`).
+- **Shopify Admin GraphQL sync**: read-only scopes (`read_products,read_inventory,read_locations,read_orders`), retry/backoff on HTTP 429/5xx and GraphQL `THROTTLED` (`shopify-graphql.server.ts`), nested pagination for products/variants, locations/inventory levels, and orders/line items/refunds/refund line items, plus Shopify Bulk Operations (`syncProductsViaBulkOperation` / `syncCatalogProductsForShop`) and deleted/archived product reconciliation (`reconcileMissingProducts`).
+- **Buying Intelligence engine & profiles**: apparel option normalization (`apparel-normalizer.server.ts`), mixed-catalog profile classification (`buying-profiles.server.ts`), shop-scoped `BuyingProfile` group confirmation and per-product overrides, separate generic reorder settings vs `APPAREL_SIZE_CURVE` size-curve rules, active-status filtering (`ELIGIBLE_PRODUCT_STATUSES`), and explainable `ReplenishmentRun` / `Recommendation` persistence (`buying-engine.server.ts`).
+- **Buying Intelligence UI**: Overview (`app._index`), Recommendations (`app.recommendations`), Style Analysis with per-product profile overrides (`app.styles`), Buying Profiles (`app.profiles`), Size Curves (`app.size-curves`), and Settings (`app.settings`).
+- **Deterministic domain tests**: Vitest suites under `app/services/__tests__/` using mocked Prisma/Shopify clients.
+
+**Planned / not yet implemented:**
+- **Background worker & automated syncs**: `SyncJob` and `WebhookEvent` models exist, but there is no persistent background worker process yet; `webhooks.products.update.tsx` only logs events and syncs are triggered manually from Overview.
+- **Later modules**: Purchase Orders, Receiving, Cost Intelligence, and Financial Intelligence.
+- **Production hardening**: merchant pilot validation, hosting, billing, onboarding, and App Store readiness.
 
 ## Product and data rules
 
@@ -36,7 +47,7 @@ This checkout is still the Shopify React Router starter scaffold. It contains st
 
 ## Architecture direction
 
-Use a modular monolith: one app, backend, database, and merchant experience with explicit boundaries for Buying, Purchasing, Receiving, Costing, and Finance. The proposed target is React Router, TypeScript, Shopify Admin GraphQL, Prisma, PostgreSQL, and persistent database-backed jobs with a worker. The current checkout only uses SQLite for sessions and has no operational schema or worker. Treat PostgreSQL and background processing as planned work, not current implementation.
+Use a modular monolith: one app, backend, database, and merchant experience with explicit boundaries for Buying, Purchasing, Receiving, Costing, and Finance. The stack is React Router, TypeScript, Shopify Admin GraphQL, Prisma, and PostgreSQL. Persistent database-backed background workers for `SyncJob` / `WebhookEvent` processing remain planned work.
 
 Architecture rules:
 
