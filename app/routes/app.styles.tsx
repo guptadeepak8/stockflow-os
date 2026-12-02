@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   ActionFunctionArgs,
   HeadersFunction,
@@ -7,6 +7,7 @@ import type {
 import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+import ui from "../styles/buying-ui.module.css";
 import { authenticate } from "../shopify.server";
 import { ensureShopRecord } from "../services/tenant.server";
 import {
@@ -14,6 +15,19 @@ import {
   listBuyingProfiles,
 } from "../services/buying-profiles.server";
 import { listStyleAnalysis } from "../services/buying-queries.server";
+
+function riskBadgeTone(risk: string) {
+  switch (risk) {
+    case "CRITICAL":
+      return "critical";
+    case "LOW":
+      return "warning";
+    case "EXCESS":
+      return "info";
+    default:
+      return "success";
+  }
+}
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -56,6 +70,7 @@ export default function StyleAnalysisPage() {
   const { styles, profiles } = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
   const shopify = useAppBridge();
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     if (fetcher.data?.ok) {
@@ -63,8 +78,28 @@ export default function StyleAnalysisPage() {
     }
   }, [fetcher.data, shopify]);
 
+  const filteredStyles = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return styles;
+    return styles.filter((s) =>
+      [
+        s.title,
+        s.productType ?? "",
+        s.shopifyCategoryName ?? "",
+        s.vendor ?? "",
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [styles, search]);
+
   return (
     <s-page heading="Product & Style Buying Analysis">
+      <s-link slot="secondary-actions" href="/app/profiles">
+        Buying profiles
+      </s-link>
+
       {fetcher.data && !fetcher.data.ok && (
         <s-section>
           <s-banner tone="critical" heading="Error">
@@ -73,98 +108,191 @@ export default function StyleAnalysisPage() {
         </s-section>
       )}
 
-      <s-section heading="Active products, classification & variant breakdown">
-        {styles.length === 0 ? (
-          <s-paragraph>
-            No active synced products yet. Run Sync Shopify &amp; analyze on
-            Overview.
-          </s-paragraph>
-        ) : (
-          <s-stack direction="block" gap="base">
-            {styles.map((style) => (
-              <s-box
-                key={style.id}
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-              >
-                <s-stack direction="block" gap="small">
-                  <s-stack direction="inline" gap="small">
-                    <s-heading>{style.title}</s-heading>
-                    <s-badge>{style.status}</s-badge>
-                    {style.suggestedProfileType && (
-                      <s-badge
-                        tone={
-                          style.classificationNote?.startsWith("AMBIGUOUS:")
-                            ? "warning"
-                            : "info"
-                        }
+      <s-section>
+        <s-stack direction="block" gap="base">
+          <div className={ui.toolbar}>
+            <s-heading>Active products &amp; variant breakdown</s-heading>
+            <input
+              type="search"
+              className={ui.searchInput}
+              placeholder="Search styles, category, type, vendor..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          {filteredStyles.length === 0 ? (
+            <s-box
+              padding="base"
+              borderWidth="base"
+              borderRadius="base"
+              background="subdued"
+            >
+              <s-paragraph>
+                No active synced products match. Run Sync Shopify &amp; analyze
+                on Overview.
+              </s-paragraph>
+            </s-box>
+          ) : (
+            <s-stack direction="block" gap="base">
+              {filteredStyles.map((style) => {
+                const isAmbiguous =
+                  style.classificationNote?.startsWith("AMBIGUOUS:");
+
+                return (
+                  <div key={style.id} className={ui.card}>
+                    <div className={ui.cardHeader}>
+                      <div>
+                        <s-stack direction="inline" gap="small">
+                          <s-heading>{style.title}</s-heading>
+                          <s-badge tone="success">{style.status}</s-badge>
+                          {style.suggestedProfileType && (
+                            <s-badge tone={isAmbiguous ? "warning" : "info"}>
+                              {style.suggestedProfileType}
+                              {isAmbiguous ? " (Confirm)" : ""}
+                            </s-badge>
+                          )}
+                          {style.atRiskVariants > 0 && (
+                            <s-badge tone="critical">
+                              {style.atRiskVariants} at risk
+                            </s-badge>
+                          )}
+                        </s-stack>
+                        <div className={ui.subMeta}>
+                          {style.shopifyCategoryName && (
+                            <span className={ui.chip}>
+                              {style.shopifyCategoryName}
+                            </span>
+                          )}
+                          {style.productType && (
+                            <span className={ui.chip}>
+                              Type: {style.productType}
+                            </span>
+                          )}
+                          <span>
+                            Suggested style buy:{" "}
+                            <strong>{style.totalSuggested} units</strong>
+                          </span>
+                        </div>
+                      </div>
+
+                      <label className={ui.field}>
+                        <span>Profile override</span>
+                        <select
+                          className={ui.selectInput}
+                          value={style.buyingProfileId ?? ""}
+                          onChange={(e) =>
+                            fetcher.submit(
+                              {
+                                productId: style.id,
+                                buyingProfileId: e.target.value,
+                              },
+                              { method: "POST" },
+                            )
+                          }
+                        >
+                          <option value="">
+                            Auto (Group profile or shop default)
+                          </option>
+                          {profiles.map((profile) => (
+                            <option key={profile.id} value={profile.id}>
+                              {profile.name} ({profile.profileType})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    {style.classificationNote && (
+                      <div
+                        className={ui.cardBody}
+                        style={{
+                          paddingTop: 8,
+                          paddingBottom: 8,
+                          borderBottom: "1px solid #f1f1f1",
+                        }}
                       >
-                        Suggested: {style.suggestedProfileType}
-                      </s-badge>
+                        <s-text>{style.classificationNote}</s-text>
+                      </div>
                     )}
-                    {style.atRiskVariants > 0 && (
-                      <s-badge tone="warning">
-                        {style.atRiskVariants} at risk
-                      </s-badge>
-                    )}
-                    <s-text>
-                      Suggested buy: {style.totalSuggested} units
-                    </s-text>
-                  </s-stack>
 
-                  <s-paragraph>
-                    {style.shopifyCategoryName
-                      ? `Category: ${style.shopifyCategoryName} · `
-                      : ""}
-                    {style.productType ? `Type: ${style.productType} · ` : ""}
-                    {style.classificationNote ?? ""}
-                  </s-paragraph>
-
-                  <label>
-                    Per-product buying profile override:{" "}
-                    <select
-                      value={style.buyingProfileId ?? ""}
-                      onChange={(e) =>
-                        fetcher.submit(
-                          {
-                            productId: style.id,
-                            buyingProfileId: e.target.value,
-                          },
-                          { method: "POST" },
-                        )
-                      }
-                      style={{ padding: 6 }}
-                    >
-                      <option value="">
-                        Auto (Group profile or shop default)
-                      </option>
-                      {profiles.map((profile) => (
-                        <option key={profile.id} value={profile.id}>
-                          {profile.name} ({profile.profileType})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <s-unordered-list>
-                    {style.variants.map((v) => (
-                      <s-list-item key={v.id}>
-                        <s-text>
-                          {v.title}
-                          {v.sku ? ` (${v.sku})` : ""}
-                          {v.size ? ` · Size ${v.size}` : ""}
-                          {v.colour ? ` · ${v.colour}` : ""}
-                          {` · Avail: ${v.availableStock} · Incoming: ${v.incomingStock} · Vel: ${Number(v.dailyVelocity).toFixed(2)}/d · Suggest: ${v.suggestedQty} [${v.riskLevel}]`}
-                        </s-text>
-                      </s-list-item>
-                    ))}
-                  </s-unordered-list>
-                </s-stack>
-              </s-box>
-            ))}
-          </s-stack>
-        )}
+                    <table className={ui.table}>
+                      <thead>
+                        <tr>
+                          <th>Variant</th>
+                          <th>Options</th>
+                          <th className={ui.numCell}>Available</th>
+                          <th className={ui.numCell}>Incoming</th>
+                          <th className={ui.numCell}>Velocity</th>
+                          <th className={ui.numCell}>Suggested Buy</th>
+                          <th>Risk</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {style.variants.map((v) => (
+                          <tr key={v.id}>
+                            <td>
+                              <div className={ui.primaryTitle}>{v.title}</div>
+                              {v.sku && (
+                                <div className={ui.subMeta}>SKU: {v.sku}</div>
+                              )}
+                            </td>
+                            <td>
+                              <div className={ui.subMeta}>
+                                {v.selectedOptions.length > 0 ? (
+                                  v.selectedOptions.map((opt) => (
+                                    <span
+                                      key={`${opt.name}:${opt.value}`}
+                                      className={ui.chip}
+                                    >
+                                      {opt.name}: {opt.value}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <>
+                                    {v.size && (
+                                      <span className={ui.chip}>
+                                        Size {v.size}
+                                      </span>
+                                    )}
+                                    {v.colour && (
+                                      <span className={ui.chip}>
+                                        {v.colour}
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                            <td className={ui.numCell}>{v.availableStock}</td>
+                            <td className={ui.numCell}>{v.incomingStock}</td>
+                            <td className={ui.numCell}>
+                              {Number(v.dailyVelocity).toFixed(2)}/d
+                            </td>
+                            <td className={ui.numCell}>
+                              {v.suggestedQty > 0 ? (
+                                <span className={ui.buyPill}>
+                                  +{v.suggestedQty}
+                                </span>
+                              ) : (
+                                <span className={ui.buyPillZero}>0</span>
+                              )}
+                            </td>
+                            <td>
+                              <s-badge tone={riskBadgeTone(v.riskLevel)}>
+                                {v.riskLevel}
+                              </s-badge>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
+            </s-stack>
+          )}
+        </s-stack>
       </s-section>
     </s-page>
   );

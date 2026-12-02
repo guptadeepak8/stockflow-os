@@ -7,14 +7,15 @@ import type {
 import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+import ui from "../styles/buying-ui.module.css";
 import { authenticate } from "../shopify.server";
 import { ensureShopRecord } from "../services/tenant.server";
-
-const PRESET_DEMAND_WINDOWS = [7, 14, 30] as const;
 import {
   getSettingsPageData,
   updateBuyingSettings,
 } from "../services/buying-queries.server";
+
+const PRESET_DEMAND_WINDOWS = [7, 14, 30] as const;
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -111,117 +112,135 @@ export default function BuyingSettingsPage() {
         </s-section>
       )}
 
-      <s-section heading="Demand window (1–60 days)">
-        <s-stack direction="block" gap="base">
-          <s-stack direction="inline" gap="small">
-            {PRESET_DEMAND_WINDOWS.map((preset) => (
-              <s-button
-                key={preset}
-                variant={
-                  Number(demandWindowDays) === preset ? "primary" : "secondary"
-                }
-                onClick={() => setDemandWindowDays(String(preset))}
-              >
-                {preset} days
-              </s-button>
-            ))}
-          </s-stack>
-          <label>
-            Custom demand window (days, max 60)
-            <br />
-            <input
-              type="number"
-              min={1}
-              max={60}
-              value={demandWindowDays}
-              onChange={(e) => setDemandWindowDays(e.target.value)}
-              style={{ width: 160, padding: 8 }}
-            />
-          </label>
-        </s-stack>
+      <s-section heading="Shop default demand window (1–60 days)">
+        <div className={ui.card}>
+          <div className={ui.cardBody}>
+            <s-stack direction="block" gap="base">
+              <div className={ui.filterGroup}>
+                {PRESET_DEMAND_WINDOWS.map((preset) => (
+                  <s-button
+                    key={preset}
+                    variant={
+                      Number(demandWindowDays) === preset
+                        ? "primary"
+                        : "secondary"
+                    }
+                    onClick={() => setDemandWindowDays(String(preset))}
+                  >
+                    {preset} days
+                  </s-button>
+                ))}
+              </div>
+              <label className={ui.field}>
+                <span>Custom demand window (days, max 60)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  className={ui.numberInput}
+                  value={demandWindowDays}
+                  onChange={(e) => setDemandWindowDays(e.target.value)}
+                />
+              </label>
+            </s-stack>
+          </div>
+        </div>
       </s-section>
 
-      <s-section heading="Replenishment parameters">
-        <s-stack direction="block" gap="base">
-          <label>
-            Supplier lead time (days)
-            <br />
-            <input
-              type="number"
-              min={0}
-              value={leadTimeDays}
-              onChange={(e) => setLeadTimeDays(e.target.value)}
-              style={{ width: 160, padding: 8 }}
-            />
-          </label>
-          <label>
-            Review period (days)
-            <br />
-            <input
-              type="number"
-              min={0}
-              value={reviewPeriodDays}
-              onChange={(e) => setReviewPeriodDays(e.target.value)}
-              style={{ width: 160, padding: 8 }}
-            />
-          </label>
-          <label>
-            Safety stock (days)
-            <br />
-            <input
-              type="number"
-              min={0}
-              value={safetyStockDays}
-              onChange={(e) => setSafetyStockDays(e.target.value)}
-              style={{ width: 160, padding: 8 }}
-            />
-          </label>
-          <label>
-            Default MOQ (units)
-            <br />
-            <input
-              type="number"
-              min={0}
-              value={defaultMoq}
-              onChange={(e) => setDefaultMoq(e.target.value)}
-              style={{ width: 160, padding: 8 }}
-            />
-          </label>
-          <label>
-            Default case pack multiple
-            <br />
-            <input
-              type="number"
-              min={1}
-              value={defaultCasePack}
-              onChange={(e) => setDefaultCasePack(e.target.value)}
-              style={{ width: 160, padding: 8 }}
-            />
-          </label>
-        </s-stack>
+      <s-section heading="Shop default replenishment parameters">
+        <div className={ui.card}>
+          <div className={ui.cardBody}>
+            <div className={ui.formGrid}>
+              <label className={ui.field}>
+                <span>Supplier lead time (days)</span>
+                <input
+                  type="number"
+                  min={0}
+                  className={ui.numberInput}
+                  value={leadTimeDays}
+                  onChange={(e) => setLeadTimeDays(e.target.value)}
+                />
+              </label>
+              <label className={ui.field}>
+                <span>Review period (days)</span>
+                <input
+                  type="number"
+                  min={0}
+                  className={ui.numberInput}
+                  value={reviewPeriodDays}
+                  onChange={(e) => setReviewPeriodDays(e.target.value)}
+                />
+              </label>
+              <label className={ui.field}>
+                <span>Safety stock (days)</span>
+                <input
+                  type="number"
+                  min={0}
+                  className={ui.numberInput}
+                  value={safetyStockDays}
+                  onChange={(e) => setSafetyStockDays(e.target.value)}
+                />
+              </label>
+              <label className={ui.field}>
+                <span>Default MOQ (units)</span>
+                <input
+                  type="number"
+                  min={0}
+                  className={ui.numberInput}
+                  value={defaultMoq}
+                  onChange={(e) => setDefaultMoq(e.target.value)}
+                />
+              </label>
+              <label className={ui.field}>
+                <span>Default case pack multiple</span>
+                <input
+                  type="number"
+                  min={1}
+                  className={ui.numberInput}
+                  value={defaultCasePack}
+                  onChange={(e) => setDefaultCasePack(e.target.value)}
+                />
+              </label>
+            </div>
+          </div>
+        </div>
       </s-section>
 
       <s-section heading="Included Shopify locations">
-        {locations.length === 0 ? (
-          <s-paragraph>
-            No locations synced yet. Run Sync Shopify &amp; analyze on Overview.
-          </s-paragraph>
-        ) : (
-          <s-stack direction="block" gap="small">
-            {locations.map((loc) => (
-              <label key={loc.id} style={{ display: "flex", gap: 8 }}>
-                <input
-                  type="checkbox"
-                  checked={selectedLocations.includes(loc.id)}
-                  onChange={() => toggleLocation(loc.id)}
-                />
-                <span>
-                  {loc.name} {!loc.isActive ? "(Inactive)" : ""}
-                </span>
-              </label>
-            ))}
-          </s-stack>
-        )}
+        <div className={ui.card}>
+          <div className={ui.cardBody}>
+            {locations.length === 0 ? (
+              <s-paragraph>
+                No locations synced yet. Run Sync Shopify &amp; analyze on
+                Overview.
+              </s-paragraph>
+            ) : (
+              <s-stack direction="block" gap="small">
+                {locations.map((loc) => (
+                  <label
+                    key={loc.id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      fontSize: "0.9rem",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedLocations.includes(loc.id)}
+                      onChange={() => toggleLocation(loc.id)}
+                    />
+                    <span>
+                      <strong>{loc.name}</strong>{" "}
+                      {!loc.isActive ? "(Inactive)" : ""}
+                    </span>
+                  </label>
+                ))}
+              </s-stack>
+            )}
+          </div>
+        </div>
       </s-section>
     </s-page>
   );

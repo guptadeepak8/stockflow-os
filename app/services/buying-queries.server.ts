@@ -117,10 +117,14 @@ export async function listLatestRecommendations(
   });
 
   if (!latestRun) {
-    return { run: null, items: [] };
+    return {
+      run: null,
+      riskCounts: { ALL: 0, CRITICAL: 0, LOW: 0, HEALTHY: 0, EXCESS: 0 },
+      items: [],
+    };
   }
 
-  const activeFilter: Prisma.RecommendationWhereInput = {
+  const baseActiveWhere: Prisma.RecommendationWhereInput = {
     runId: latestRun.id,
     variant: { deletedAt: null },
     product: {
@@ -131,26 +135,39 @@ export async function listLatestRecommendations(
 
   const whereFilter: Prisma.RecommendationWhereInput =
     riskFilter && riskFilter !== "ALL"
-      ? scopeByShop(validShopId, { ...activeFilter, riskLevel: riskFilter })
-      : scopeByShop(validShopId, activeFilter);
+      ? scopeByShop(validShopId, { ...baseActiveWhere, riskLevel: riskFilter })
+      : scopeByShop(validShopId, baseActiveWhere);
 
-  const recs = await db.recommendation.findMany({
-    where: whereFilter,
-    orderBy: [{ suggestedQty: "desc" }, { createdAt: "asc" }],
-    take: 100,
-    include: {
-      product: { select: { title: true, vendor: true, productType: true } },
-      variant: {
-        select: {
-          title: true,
-          sku: true,
-          normalizedSize: true,
-          rawSize: true,
-          normalizedColour: true,
+  const [recs, groupedCounts] = await Promise.all([
+    db.recommendation.findMany({
+      where: whereFilter,
+      orderBy: [{ suggestedQty: "desc" }, { createdAt: "asc" }],
+      take: 100,
+      include: {
+        product: { select: { title: true, vendor: true, productType: true } },
+        variant: {
+          select: {
+            title: true,
+            sku: true,
+            normalizedSize: true,
+            rawSize: true,
+            normalizedColour: true,
+          },
         },
       },
-    },
-  });
+    }),
+    db.recommendation.groupBy({
+      by: ["riskLevel"],
+      where: scopeByShop(validShopId, baseActiveWhere),
+      _count: { _all: true },
+    }),
+  ]);
+
+  const riskCounts = { ALL: 0, CRITICAL: 0, LOW: 0, HEALTHY: 0, EXCESS: 0 };
+  for (const row of groupedCounts) {
+    riskCounts[row.riskLevel] = row._count._all;
+    riskCounts.ALL += row._count._all;
+  }
 
   return {
     run: {
@@ -160,10 +177,16 @@ export async function listLatestRecommendations(
       leadTimeDays: latestRun.leadTimeDays,
       reviewPeriodDays: latestRun.reviewPeriodDays,
       safetyStockDays: latestRun.safetyStockDays,
+      totalVariants: latestRun.totalVariants,
+      atRiskCount: latestRun.atRiskCount,
+      totalSuggested: latestRun.totalSuggested,
     },
+    riskCounts,
     items: recs.map((r) => ({
       id: r.id,
       productTitle: r.product.title,
+      vendor: r.product.vendor,
+      productType: r.product.productType,
       variantTitle: r.variant.title,
       sku: r.variant.sku,
       size: r.variant.normalizedSize ?? r.variant.rawSize,
@@ -173,10 +196,28 @@ export async function listLatestRecommendations(
       projectedStock: r.projectedStock,
       dailyVelocity: r.dailyVelocity.toString(),
       targetStock: r.targetStock.toString(),
+      baseReorderQty: r.baseReorderQty,
       suggestedQty: r.suggestedQty,
       daysOfCover: r.daysOfCover?.toString() ?? null,
       riskLevel: r.riskLevel,
-      explanation: r.explanation as { summary?: string },
+      explanation: r.explanation as {
+        demandWindowDays?: number;
+        grossUnitsSold?: number;
+        returnedRestockUnits?: number;
+        noRestockRefundUnits?: number;
+        netUnitsSold?: number;
+        leadTimeDays?: number;
+        reviewPeriodDays?: number;
+        safetyStockDays?: number;
+        moq?: number;
+        casePack?: number;
+        profileName?: string;
+        profileType?: string;
+        profileSource?: string;
+        sizeCurveName?: string | null;
+        sizeCurveSharePct?: number | null;
+        summary?: string;
+      },
     })),
   };
 }

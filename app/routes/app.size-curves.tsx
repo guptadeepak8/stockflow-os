@@ -7,6 +7,7 @@ import type {
 import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+import ui from "../styles/buying-ui.module.css";
 import { authenticate } from "../shopify.server";
 import { ensureShopRecord } from "../services/tenant.server";
 import {
@@ -88,75 +89,126 @@ export default function SizeCurvesPage() {
       )}
 
       <s-section heading="Create or update size curve">
-        <s-stack direction="block" gap="base">
-          <label>
-            Curve name
-            <br />
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              style={{ width: "100%", maxWidth: 360, padding: 8 }}
-            />
-          </label>
-          <label>
-            Product category / type
-            <br />
-            <input
-              type="text"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              style={{ width: "100%", maxWidth: 360, padding: 8 }}
-            />
-          </label>
-          <label>
-            Size allocations (% JSON)
-            <br />
-            <input
-              type="text"
-              value={allocationsJson}
-              onChange={(e) => setAllocationsJson(e.target.value)}
-              style={{ width: "100%", maxWidth: 480, padding: 8 }}
-            />
-          </label>
-          <div>
-            <s-button onClick={saveCurve}>Save size curve</s-button>
+        <div className={ui.card}>
+          <div className={ui.cardBody}>
+            <s-stack direction="block" gap="base">
+              <div className={ui.formGrid}>
+                <label className={ui.field}>
+                  <span>Curve name</span>
+                  <input
+                    type="text"
+                    className={ui.textInput}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </label>
+                <label className={ui.field}>
+                  <span>Product category / type</span>
+                  <input
+                    type="text"
+                    className={ui.textInput}
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  />
+                </label>
+              </div>
+              <label className={ui.field}>
+                <span>Size allocations (% JSON)</span>
+                <input
+                  type="text"
+                  className={ui.textInput}
+                  value={allocationsJson}
+                  onChange={(e) => setAllocationsJson(e.target.value)}
+                />
+                <span className={ui.fieldHelp}>
+                  Map normalized sizes (e.g. XS, S, M, L, XL) to percentage
+                  shares totaling 100.
+                </span>
+              </label>
+              <div>
+                <s-button variant="primary" onClick={saveCurve}>
+                  Save size curve
+                </s-button>
+              </div>
+            </s-stack>
           </div>
-        </s-stack>
+        </div>
       </s-section>
 
       <s-section heading="Saved size curves">
         {curves.length === 0 ? (
           <s-paragraph>No size curves configured yet.</s-paragraph>
         ) : (
-          <s-stack direction="block" gap="base">
-            {curves.map((curve) => (
-              <s-box
-                key={curve.id}
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-              >
-                <s-stack direction="inline" gap="base">
-                  <s-heading>{curve.name}</s-heading>
-                  {curve.category && <s-badge>{curve.category}</s-badge>}
-                  <s-text>{JSON.stringify(curve.allocations)}</s-text>
-                  <s-button
-                    tone="critical"
-                    variant="tertiary"
-                    onClick={() =>
-                      fetcher.submit(
-                        { intent: "delete", curveId: curve.id },
-                        { method: "POST" },
-                      )
-                    }
-                  >
-                    Delete
-                  </s-button>
-                </s-stack>
-              </s-box>
-            ))}
-          </s-stack>
+          <div className={ui.tableWrap}>
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Category</th>
+                  <th>Size Allocations</th>
+                  <th className={ui.numCell}>Total %</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {curves.map((curve) => {
+                  const entries =
+                    curve.allocations &&
+                    typeof curve.allocations === "object" &&
+                    !Array.isArray(curve.allocations)
+                      ? Object.entries(
+                          curve.allocations as Record<string, number>,
+                        )
+                      : [];
+                  const totalPct = entries.reduce(
+                    (sum, [, val]) => sum + (Number(val) || 0),
+                    0,
+                  );
+
+                  return (
+                    <tr key={curve.id}>
+                      <td className={ui.primaryTitle}>{curve.name}</td>
+                      <td>
+                        {curve.category ? (
+                          <s-badge>{curve.category}</s-badge>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td>
+                        <div className={ui.curveBar}>
+                          {entries.map(([size, pct]) => (
+                            <span key={size} className={ui.curveChip}>
+                              <strong>{size}</strong> {pct}%
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className={ui.numCell}>
+                        <s-badge tone={totalPct === 100 ? "success" : "warning"}>
+                          {totalPct}%
+                        </s-badge>
+                      </td>
+                      <td>
+                        <s-button
+                          tone="critical"
+                          variant="tertiary"
+                          onClick={() =>
+                            fetcher.submit(
+                              { intent: "delete", curveId: curve.id },
+                              { method: "POST" },
+                            )
+                          }
+                        >
+                          Delete
+                        </s-button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </s-section>
     </s-page>
